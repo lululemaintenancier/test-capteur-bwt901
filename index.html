@@ -184,7 +184,7 @@ function plot(c,series,o){
   g.strokeStyle=css('--line');g.fillStyle=css('--mut');g.font='11px system-ui';g.lineWidth=1;
   for(let i=0;i<=3;i++){const y=T+(h-T-B)*i/3,v=hi-(hi-lo)*i/3;g.beginPath();g.moveTo(L,y);g.lineTo(w-R,y);g.stroke();g.fillText(v.toPrecision(2),2,y+4)}
   const xmax=o.xmax;
-  if(o.xticks)for(const t of o.xticks){const x=L+(w-L-R)*t/xmax;g.fillText(String(t),x-8,h-3)}
+  if(o.xticks)for(const t of o.xticks){const x=L+(w-L-R)*t/xmax;g.fillText(String(t),Math.min(x-8,w-24),h-3)}
   for(const s of series){
     if(!s.d.length)continue;
     g.strokeStyle=s.color;g.lineWidth=s.lw||1.5;g.beginPath();
