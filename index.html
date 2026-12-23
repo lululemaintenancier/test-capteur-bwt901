@@ -40,7 +40,7 @@ textarea{width:100%;height:90px;font-size:11px;background:var(--bg);color:var(--
 </style>
 </head>
 <body>
-<h1>Vibrations BWT901 <small style="font-weight:400;color:var(--mut)">v3</small></h1>
+<h1>Vibrations BWT901 <small style="font-weight:400;color:var(--mut)">v4</small></h1>
 <button id="go" style="width:100%">Connecter le capteur</button>
 <div id="state">Pas connecté.</div>
 <div id="alarm">ALARME : vibrations au-dessus du seuil</div>
@@ -67,8 +67,8 @@ textarea{width:100%;height:90px;font-size:11px;background:var(--bg);color:var(--
 
 <div class="card">
   <h2>Réglages</h2>
-  <label for="fs">Fréquence de sortie réglée dans le capteur</label>
-  <select id="fs"><option value="10">10 Hz</option><option value="20">20 Hz</option><option value="50">50 Hz</option><option value="100">100 Hz</option><option value="200" selected>200 Hz</option></select>
+  <label for="fs">Fréquence d'échantillonnage utilisée pour le spectre</label>
+  <select id="fs"><option value="0" selected>Automatique (cadence mesurée)</option><option value="10">10 Hz</option><option value="20">20 Hz</option><option value="50">50 Hz</option><option value="100">100 Hz</option><option value="200">200 Hz</option></select>
   <div style="height:8px"></div>
   <label for="thr">Seuil d'alarme sur le RMS (g)</label>
   <input id="thr" type="number" step="0.01" min="0" value="0.10" inputmode="decimal">
@@ -204,11 +204,11 @@ function measuredRate(){
   const now=performance.now();if(now-stamps[n-1]>1500)return 0;
   return (n-1)/((stamps[n-1]-stamps[0])/1000);
 }
-let lastHist=0;
+let lastHist=0,lastFs=0;
 function tick(){
-  const fs=+$('fs').value,mr=measuredRate();
+  const mr=measuredRate(),nom=+$('fs').value;let fs=nom||(mr>=8?Math.round(mr/5)*5:200);if(fs!==lastFs){spec=null;rmsHist=[];lastFs=fs}
   $('rate').textContent=mr?Math.round(mr):0;
-  $('warn').textContent=mr&&Math.abs(mr-fs)/fs>0.2?'La cadence mesurée ('+Math.round(mr)+' Hz) diffère du réglage ('+fs+' Hz) : vérifiez le réglage du capteur et la liaison.':'';
+  $('warn').textContent=mr?(nom?(Math.abs(mr-nom)/nom>0.2?'La cadence mesurée ('+Math.round(mr)+' Hz) diffère de la valeur choisie ('+nom+' Hz) : les fréquences du spectre seront fausses. Choisissez Automatique.':''):'Cadence mesurée : '+Math.round(mr)+' Hz, fréquence maximale du spectre : '+Math.round(fs/2)+' Hz.'):'';
   const n3=Math.min(acc[0].length,Math.round(fs*3));
   if(n3>2){
     const ser=[0,1,2].map(k=>{const x=acc[k].slice(-n3);let m=0;for(const v of x)m+=v;m/=n3;return{d:x.map(v=>v-m),color:css(['--x','--y','--z'][k])}});
@@ -226,7 +226,7 @@ function tick(){
     const half=fs/2,nk=spec.length,series=[{d:Array.from(spec),color:css('--acc'),lw:1.8}];
     const xs=Array.from({length:nk},(_,k)=>k*fs/NFFT);
     const ticks=[0,0.25,0.5,0.75,1].map(t=>Math.round(half*t));
-    if(ref&&ref.fs===fs&&ref.axis===axis&&ref.spec.length===nk)series.unshift({d:ref.spec,color:css('--ref'),lw:1.5});
+    if(ref&&Math.abs(ref.fs-fs)<=fs*0.1&&ref.axis===axis&&ref.spec.length===nk)series.unshift({d:ref.spec,color:css('--ref'),lw:1.5});
     plot($('c2'),series,{xs,xmax:half,xticks:ticks,ymin:0,ymax:Math.max(0.02,...series.map(s=>Math.max(...s.d)))*1.1});
   }else{plot($('c2'),[],{});$('pk').textContent='–'}
   // historique + alarme
@@ -247,7 +247,7 @@ try{const r=JSON.parse(localStorage.getItem('bwt-ref')||'null');if(r&&r.spec)ref
 refText();
 $('setref').onclick=()=>{
   if(!spec){$('refinfo').textContent='Pas encore assez de mesures (attendez quelques secondes).';return}
-  const fs=+$('fs').value;let kmax=1;for(let k=2;k<spec.length;k++)if(spec[k]>spec[kmax])kmax=k;
+  const nom=+$('fs').value,mr=measuredRate(),fs=nom||(mr>=8?Math.round(mr/5)*5:200);let kmax=1;for(let k=2;k<spec.length;k++)if(spec[k]>spec[kmax])kmax=k;
   ref={axis,fs,spec:Array.from(spec),peak:(kmax*fs/NFFT).toFixed(1)};
   try{localStorage.setItem('bwt-ref',JSON.stringify(ref))}catch(e){}
   refText();
