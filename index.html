@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test capteur BWT901BLE</title>
+<meta name="claude:search" content="Page de test minimale pour un capteur WitMotion BWT901BLE en Bluetooth Low Energy. Un bouton connecte le capteur et la page affiche en direct l'accélération, la vitesse angulaire et les angles, plus les octets reçus. Style simple, gros chiffres, utilisable sur téléphone.">
+<style>
+:root{--bg:#fff;--fg:#111;--mut:#666;--card:#f2f2f5;--ok:#0a7d33;--ko:#b00020;--acc:#1f5fd6}
+@media (prefers-color-scheme:dark){:root{--bg:#111;--fg:#f2f2f2;--mut:#aaa;--card:#1e1e22;--ok:#4cd27a;--ko:#ff6b81;--acc:#6ea0ff}}
+body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:16px/1.4 -apple-system,system-ui,sans-serif}
+h1{font-size:20px;margin:0 0 12px}
+button{font:inherit;font-weight:600;padding:14px 18px;border:0;border-radius:12px;background:var(--acc);color:#fff;width:100%}
+button:disabled{opacity:.5}
+#state{margin:12px 0;font-weight:600}
+.ok{color:var(--ok)}.ko{color:var(--ko)}
+.card{background:var(--card);border-radius:12px;padding:12px;margin:10px 0}
+.card h2{font-size:14px;margin:0 0 6px;color:var(--mut);font-weight:600}
+.row{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;font-size:22px;padding:2px 0}
+.row span:first-child{color:var(--mut)}
+pre{margin:0;white-space:pre-wrap;word-break:break-all;font-size:12px;color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<h1>Test capteur BWT901BLE</h1>
+<button id="go">Connecter le capteur</button>
+<div id="state">Pas connecté.</div>
+
+<div class="card"><h2>Accélération (g)</h2>
+<div class="row"><span>X</span><span id="ax">–</span></div>
+<div class="row"><span>Y</span><span id="ay">–</span></div>
+<div class="row"><span>Z</span><span id="az">–</span></div></div>
+
+<div class="card"><h2>Vitesse angulaire (°/s)</h2>
+<div class="row"><span>X</span><span id="gx">–</span></div>
+<div class="row"><span>Y</span><span id="gy">–</span></div>
+<div class="row"><span>Z</span><span id="gz">–</span></div></div>
+
+<div class="card"><h2>Angles (°)</h2>
+<div class="row"><span>Roulis</span><span id="rx">–</span></div>
+<div class="row"><span>Tangage</span><span id="ry">–</span></div>
+<div class="row"><span>Lacet</span><span id="rz">–</span></div></div>
+
+<div class="card"><h2>Mesures reçues</h2>
+<div class="row"><span>Paquets</span><span id="n">0</span></div>
+<div class="row"><span>Par seconde</span><span id="rate">0</span></div></div>
+
+<div class="card"><h2>Derniers octets reçus</h2><pre id="raw">–</pre></div>
+<div class="card"><h2>Journal</h2><pre id="log"></pre></div>
+
+<script>
+const $=i=>document.getElementById(i);
+const U=n=>'0000'+n.toString(16).padStart(4,'0')+'-0000-1000-8000-00805f9a34fb';
+const OPT=[0xffe0,0xffe5,0xffd0,0xfff0,0xff00,0xae00,0xae30,0x180a,0x180f,0x1800,0x1801,0xfee0,0xffb0,0xffc0,0xfe00].map(U)
+  .concat(['6e400001-b5a3-f393-e0a9-e50e24dcca9e','0003cdd0-0000-1000-8000-00805f9b0131']);
+let buf=[],count=0,lastCount=0;
+
+function log(m){$('log').textContent=new Date().toLocaleTimeString()+' '+m+'\n'+$('log').textContent.slice(0,3000)}
+function state(t,ok){const s=$('state');s.textContent=t;s.className=ok===true?'ok':ok===false?'ko':''}
+const f=(v,d)=>v.toFixed(d);
+
+function parse(){
+  while(buf.length>=20){
+    const i=buf.indexOf(0x55);
+    if(i<0){buf=[];return}
+    if(i>0)buf.splice(0,i);
+    if(buf.length<20)return;
+    const p=buf.splice(0,20);
+    if(p[1]!==0x61)continue;
+    const dv=new DataView(new Uint8Array(p).buffer);
+    const s=k=>dv.getInt16(2+2*k,true);
+    $('ax').textContent=f(s(0)/32768*16,3);$('ay').textContent=f(s(1)/32768*16,3);$('az').textContent=f(s(2)/32768*16,3);
+    $('gx').textContent=f(s(3)/32768*2000,1);$('gy').textContent=f(s(4)/32768*2000,1);$('gz').textContent=f(s(5)/32768*2000,1);
+    $('rx').textContent=f(s(6)/32768*180,1);$('ry').textContent=f(s(7)/32768*180,1);$('rz').textContent=f(s(8)/32768*180,1);
+    count++;$('n').textContent=count;
+  }
+}
+
+function onData(e){
+  const v=e.target.value,a=[];
+  for(let i=0;i<v.byteLength;i++)a.push(v.getUint8(i));
+  $('raw').textContent=e.target.uuid.slice(4,8)+' : '+a.map(x=>x.toString(16).padStart(2,'0')).join(' ');
+  buf.push(...a);if(buf.length>400)buf=buf.slice(-100);
+  parse();
+}
+
+setInterval(()=>{$('rate').textContent=count-lastCount;lastCount=count},1000);
+
+$('go').onclick=async()=>{
+  if(!navigator.bluetooth){
+    state('Ce navigateur ne gère pas le Bluetooth web. Sur iPhone, ouvrez cette page dans l\'application Bluefy.',false);
+    log('navigator.bluetooth absent');return;
+  }
+  let step='recherche';
+  try{
+    $('go').disabled=true;state('Recherche…');
+    const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:OPT});
+    log('Choisi : '+(dev.name||'sans nom'));
+    dev.addEventListener('gattserverdisconnected',()=>{state('Déconnecté.',false);log('déconnecté');$('go').disabled=false});
+    step='connexion';state('Connexion…');
+    const srv=await dev.gatt.connect();
+    log('Connecté au GATT');
+    step='liste des services';state('Lecture des services…');
+    const svcs=await srv.getPrimaryServices();
+    log('Services : '+svcs.map(x=>x.uuid.slice(4,8)).join(', '));
+    let nb=0;
+    for(const sv of svcs){
+      let chs=[];
+      try{chs=await sv.getCharacteristics()}catch(e){log('Service '+sv.uuid.slice(4,8)+' : '+e.message);continue}
+      for(const c of chs){
+        const p=Object.keys(c.properties).filter(k=>c.properties[k]).join('/');
+        log('  '+sv.uuid.slice(4,8)+' / '+c.uuid.slice(4,8)+' ('+p+')');
+        if(c.properties.notify){
+          try{c.addEventListener('characteristicvaluechanged',onData);await c.startNotifications();nb++;log('  écoute '+c.uuid.slice(4,8))}
+          catch(e){log('  écoute impossible '+c.uuid.slice(4,8)+' : '+e.message)}
+        }
+      }
+    }
+    state(nb?('Connecté à '+(dev.name||'capteur')+'. En attente de données…'):'Connecté, mais aucune caractéristique à écouter. Voir le journal.',nb?true:false);
+  }catch(err){
+    state('Échec à l\'étape « '+step+' » : '+err.message,false);log(err.name+' : '+err.message);$('go').disabled=false;
+  }
+};
+</script>
+</body>
+</html>
