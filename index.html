@@ -3,48 +3,89 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Test capteur BWT901BLE</title>
-<meta name="claude:search" content="Page de test minimale pour un capteur WitMotion BWT901BLE en Bluetooth Low Energy. Un bouton connecte le capteur et la page affiche en direct l'accélération, la vitesse angulaire et les angles, plus les octets reçus. Style simple, gros chiffres, utilisable sur téléphone.">
+<title>Vibrations BWT901</title>
+<meta name="claude:search" content="Application de mesure de vibrations pour un capteur WitMotion BWT901 en Bluetooth BLE. Courbes d'accélération en direct, valeur RMS, spectre FFT, enregistrement et export CSV, spectre de référence et seuil d'alerte. Pensée pour un téléphone, utilisable en cours de maintenance industrielle.">
 <style>
-:root{--bg:#fff;--fg:#111;--mut:#666;--card:#f2f2f5;--ok:#0a7d33;--ko:#b00020;--acc:#1f5fd6}
-@media (prefers-color-scheme:dark){:root{--bg:#111;--fg:#f2f2f2;--mut:#aaa;--card:#1e1e22;--ok:#4cd27a;--ko:#ff6b81;--acc:#6ea0ff}}
-body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:16px/1.4 -apple-system,system-ui,sans-serif}
-h1{font-size:20px;margin:0 0 12px}
-button{font:inherit;font-weight:600;padding:14px 18px;border:0;border-radius:12px;background:var(--acc);color:#fff;width:100%}
-button:disabled{opacity:.5}
-#state{margin:12px 0;font-weight:600}
+:root{--bg:#fff;--fg:#111;--mut:#666;--card:#f2f2f5;--ok:#0a7d33;--ko:#b00020;--acc:#1f5fd6;--x:#d9480f;--y:#2b8a3e;--z:#1971c2;--ref:#9c36b5;--line:#ddd}
+@media (prefers-color-scheme:dark){:root{--bg:#111;--fg:#f2f2f2;--mut:#aaa;--card:#1e1e22;--ok:#4cd27a;--ko:#ff6b81;--acc:#6ea0ff;--x:#ff922b;--y:#69db7c;--z:#74c0fc;--ref:#da77f2;--line:#333}}
+*{box-sizing:border-box}
+body{margin:0;padding:14px;background:var(--bg);color:var(--fg);font:16px/1.4 -apple-system,system-ui,sans-serif;max-width:760px;margin-inline:auto}
+h1{font-size:20px;margin:0 0 10px}
+h2{font-size:13px;margin:0 0 6px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+button,select,input{font:inherit}
+button{font-weight:600;padding:12px 14px;border:0;border-radius:12px;background:var(--acc);color:#fff}
+button.sec{background:var(--card);color:var(--fg);border:1px solid var(--line)}
+button:disabled{opacity:.45}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1 1 auto}
+.card{background:var(--card);border-radius:14px;padding:12px;margin:10px 0}
+#state{margin:10px 0;font-weight:600}
 .ok{color:var(--ok)}.ko{color:var(--ko)}
-.card{background:var(--card);border-radius:12px;padding:12px;margin:10px 0}
-.card h2{font-size:14px;margin:0 0 6px;color:var(--mut);font-weight:600}
-.row{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;font-size:22px;padding:2px 0}
-.row span:first-child{color:var(--mut)}
+.big{display:flex;justify-content:space-between;gap:8px}
+.big div{flex:1;text-align:center}
+.big b{display:block;font-size:26px;font-variant-numeric:tabular-nums}
+.big span{font-size:12px;color:var(--mut)}
+canvas{width:100%;height:170px;display:block}
+.seg{display:flex;gap:6px}
+.seg button{flex:1;padding:9px}
+.seg button.on{background:var(--acc);color:#fff}
+.seg button:not(.on){background:var(--card);color:var(--fg);border:1px solid var(--line)}
+#alarm{display:none;padding:12px;border-radius:12px;background:var(--ko);color:#fff;font-weight:700;text-align:center;margin:10px 0}
+label{font-size:14px;color:var(--mut)}
+input,select{padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg);width:100%}
 pre{margin:0;white-space:pre-wrap;word-break:break-all;font-size:12px;color:var(--mut)}
+textarea{width:100%;height:90px;font-size:11px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:10px}
+.legend{font-size:12px;color:var(--mut);margin-top:4px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<h1>Test capteur BWT901BLE <small style="font-weight:400;color:var(--mut)">v2</small></h1>
-<button id="go">Connecter le capteur</button>
+<h1>Vibrations BWT901 <small style="font-weight:400;color:var(--mut)">v3</small></h1>
+<button id="go" style="width:100%">Connecter le capteur</button>
 <div id="state">Pas connecté.</div>
+<div id="alarm">ALARME : vibrations au-dessus du seuil</div>
 
-<div class="card"><h2>Accélération (g)</h2>
-<div class="row"><span>X</span><span id="ax">–</span></div>
-<div class="row"><span>Y</span><span id="ay">–</span></div>
-<div class="row"><span>Z</span><span id="az">–</span></div></div>
+<div class="card">
+  <h2>Axe analysé</h2>
+  <div class="seg" id="axes"><button data-a="0" class="on">X</button><button data-a="1">Y</button><button data-a="2">Z</button></div>
+  <div class="big" style="margin-top:10px">
+    <div><b id="rms">–</b><span>RMS (g)</span></div>
+    <div><b id="pk">–</b><span>Pic (Hz)</span></div>
+    <div><b id="rate">0</b><span>Mesures/s</span></div>
+  </div>
+  <div class="legend" id="warn"></div>
+</div>
 
-<div class="card"><h2>Vitesse angulaire (°/s)</h2>
-<div class="row"><span>X</span><span id="gx">–</span></div>
-<div class="row"><span>Y</span><span id="gy">–</span></div>
-<div class="row"><span>Z</span><span id="gz">–</span></div></div>
+<div class="card"><h2>Accélération (g, moyenne retirée)</h2><canvas id="c1"></canvas>
+<div class="legend"><span style="color:var(--x)">X</span> · <span style="color:var(--y)">Y</span> · <span style="color:var(--z)">Z</span> · 3 dernières secondes</div></div>
 
-<div class="card"><h2>Angles (°)</h2>
-<div class="row"><span>Roulis</span><span id="rx">–</span></div>
-<div class="row"><span>Tangage</span><span id="ry">–</span></div>
-<div class="row"><span>Lacet</span><span id="rz">–</span></div></div>
+<div class="card"><h2>Spectre FFT (g)</h2><canvas id="c2"></canvas>
+<div class="legend"><span style="color:var(--acc)">Mesure</span> · <span style="color:var(--ref)">Référence</span> · fréquence en Hz</div></div>
 
-<div class="card"><h2>Mesures reçues</h2>
-<div class="row"><span>Paquets</span><span id="n">0</span></div>
-<div class="row"><span>Par seconde</span><span id="rate">0</span></div></div>
+<div class="card"><h2>Historique du RMS</h2><canvas id="c3"></canvas>
+<div class="legend">Une valeur par seconde, ligne rouge = seuil</div></div>
+
+<div class="card">
+  <h2>Réglages</h2>
+  <label for="fs">Fréquence de sortie réglée dans le capteur</label>
+  <select id="fs"><option value="10">10 Hz</option><option value="20">20 Hz</option><option value="50">50 Hz</option><option value="100">100 Hz</option><option value="200" selected>200 Hz</option></select>
+  <div style="height:8px"></div>
+  <label for="thr">Seuil d'alarme sur le RMS (g)</label>
+  <input id="thr" type="number" step="0.01" min="0" value="0.10" inputmode="decimal">
+</div>
+
+<div class="card">
+  <h2>Référence (machine saine)</h2>
+  <div class="row"><button class="sec" id="setref">Enregistrer la référence</button><button class="sec" id="clrref">Effacer</button></div>
+  <div class="legend" id="refinfo">Aucune référence.</div>
+</div>
+
+<div class="card">
+  <h2>Enregistrement</h2>
+  <div class="row"><button id="rec">Démarrer</button><button class="sec" id="share" disabled>Exporter CSV</button><button class="sec" id="copy" disabled>Copier</button></div>
+  <div class="legend" id="recinfo">Prêt.</div>
+  <textarea id="csv" readonly style="display:none"></textarea>
+</div>
 
 <div class="card"><h2>Derniers octets reçus</h2><pre id="raw">–</pre></div>
 <div class="card"><h2>Journal</h2><pre id="log"></pre></div>
@@ -54,14 +95,25 @@ const $=i=>document.getElementById(i);
 const U=n=>'0000'+n.toString(16).padStart(4,'0')+'-0000-1000-8000-00805f9a34fb';
 const OPT=[0xffe0,0xffe5,0xffd0,0xfff0,0xff00,0xae00,0xae30,0x180a,0x180f,0x1800,0x1801,0xfee0,0xffb0,0xffc0,0xfe00].map(U)
   .concat(['6e400001-b5a3-f393-e0a9-e50e24dcca9e','0003cdd0-0000-1000-8000-00805f9b0131']);
-let buf=[],count=0,lastCount=0;
+const MAXBUF=2048,NFFT=512;
+const acc=[[],[],[]];            // acceleration (g)
+let gyro=[0,0,0],ang=[0,0,0];
+let axis=0,count=0,tStart=0,lastT=0;
+let spec=null,ref=null,rmsHist=[],stamps=[];
+let rec=null;
 
-function log(m){$('log').textContent=new Date().toLocaleTimeString()+' '+m+'\n'+$('log').textContent.slice(0,3000)}
+function log(m){$('log').textContent=new Date().toLocaleTimeString()+' '+m+'\n'+$('log').textContent.slice(0,2500)}
 function state(t,ok){const s=$('state');s.textContent=t;s.className=ok===true?'ok':ok===false?'ko':''}
 const f=(v,d)=>v.toFixed(d);
 
+/* ---------- lecture des paquets WitMotion ---------- */
 const bufs=new Map();
-function show(id,v){$(id).textContent=v}
+function onSample(a){
+  for(let k=0;k<3;k++){acc[k].push(a[k]);if(acc[k].length>MAXBUF)acc[k].shift()}
+  const now=performance.now();stamps.push(now);if(stamps.length>600)stamps.shift();
+  count++;
+  if(rec){rec.rows.push([((now-rec.t0)/1000).toFixed(3),a[0].toFixed(4),a[1].toFixed(4),a[2].toFixed(4),gyro[0].toFixed(2),gyro[1].toFixed(2),gyro[2].toFixed(2),ang[0].toFixed(2),ang[1].toFixed(2),ang[2].toFixed(2)].join(','))}
+}
 function parse(buf){
   for(;;){
     const i=buf.indexOf(0x55);
@@ -71,42 +123,164 @@ function parse(buf){
     const t=buf[1];
     if(t===0x61){
       if(buf.length<20)return;
-      const p=buf.splice(0,20);
-      const dv=new DataView(new Uint8Array(p).buffer);
-      const s=k=>dv.getInt16(2+2*k,true);
-      show('ax',f(s(0)/32768*16,3));show('ay',f(s(1)/32768*16,3));show('az',f(s(2)/32768*16,3));
-      show('gx',f(s(3)/32768*2000,1));show('gy',f(s(4)/32768*2000,1));show('gz',f(s(5)/32768*2000,1));
-      show('rx',f(s(6)/32768*180,1));show('ry',f(s(7)/32768*180,1));show('rz',f(s(8)/32768*180,1));
-      count++;show('n',count);continue;
+      const p=buf.splice(0,20),dv=new DataView(new Uint8Array(p).buffer),s=k=>dv.getInt16(2+2*k,true);
+      gyro=[s(3)/32768*2000,s(4)/32768*2000,s(5)/32768*2000];ang=[s(6)/32768*180,s(7)/32768*180,s(8)/32768*180];
+      onSample([s(0)/32768*16,s(1)/32768*16,s(2)/32768*16]);continue;
     }
     if(buf.length<11)return;
     let sum=0;for(let k=0;k<10;k++)sum+=buf[k];
     if((sum&255)!==buf[10]){buf.shift();continue}
-    const p=buf.splice(0,11);
-    const dv=new DataView(new Uint8Array(p).buffer);
-    const r=k=>dv.getInt16(2+2*k,true);
-    if(t===0x51){show('ax',f(r(0)/32768*16,3));show('ay',f(r(1)/32768*16,3));show('az',f(r(2)/32768*16,3));count++;show('n',count)}
-    else if(t===0x52){show('gx',f(r(0)/32768*2000,1));show('gy',f(r(1)/32768*2000,1));show('gz',f(r(2)/32768*2000,1))}
-    else if(t===0x53){show('rx',f(r(0)/32768*180,1));show('ry',f(r(1)/32768*180,1));show('rz',f(r(2)/32768*180,1))}
+    const p=buf.splice(0,11),dv=new DataView(new Uint8Array(p).buffer),r=k=>dv.getInt16(2+2*k,true);
+    if(t===0x51)onSample([r(0)/32768*16,r(1)/32768*16,r(2)/32768*16]);
+    else if(t===0x52)gyro=[r(0)/32768*2000,r(1)/32768*2000,r(2)/32768*2000];
+    else if(t===0x53)ang=[r(0)/32768*180,r(1)/32768*180,r(2)/32768*180];
   }
 }
-
 function onData(e){
   const v=e.target.value,a=[];
   for(let i=0;i<v.byteLength;i++)a.push(v.getUint8(i));
   $('raw').textContent=a.map(x=>x.toString(16).padStart(2,'0')).join(' ');
-  let buf=bufs.get(e.target);if(!buf){buf=[];bufs.set(e.target,buf)}
-  buf.push(...a);if(buf.length>400)buf.splice(0,buf.length-100);
-  parse(buf);
+  let b=bufs.get(e.target);if(!b){b=[];bufs.set(e.target,b)}
+  b.push(...a);if(b.length>400)b.splice(0,b.length-100);
+  parse(b);
 }
 
-setInterval(()=>{$('rate').textContent=count-lastCount;lastCount=count},1000);
+/* ---------- calculs ---------- */
+function fft(re,im){
+  const n=re.length;
+  for(let i=1,j=0;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]]}}
+  for(let len=2;len<=n;len<<=1){
+    const ang=-2*Math.PI/len,wr=Math.cos(ang),wi=Math.sin(ang);
+    for(let i=0;i<n;i+=len){
+      let cr=1,ci=0;
+      for(let k=0;k<len/2;k++){
+        const a=i+k,b=i+k+len/2,tr=re[b]*cr-im[b]*ci,ti=re[b]*ci+im[b]*cr;
+        re[b]=re[a]-tr;im[b]=im[a]-ti;re[a]+=tr;im[a]+=ti;
+        const nr=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=nr;
+      }
+    }
+  }
+}
+function spectrum(x){            // x : N derniers échantillons, retourne amplitudes (g) N/2
+  const n=x.length;let m=0;for(const v of x)m+=v;m/=n;
+  const re=new Float64Array(n),im=new Float64Array(n);let w=0;
+  for(let i=0;i<n;i++){const h=0.5-0.5*Math.cos(2*Math.PI*i/(n-1));re[i]=(x[i]-m)*h;w+=h}
+  fft(re,im);
+  const out=new Float64Array(n/2);
+  for(let k=0;k<n/2;k++)out[k]=2*Math.hypot(re[k],im[k])/w;
+  return out;
+}
+function rmsOf(x){let m=0;for(const v of x)m+=v;m/=x.length;let s=0;for(const v of x)s+=(v-m)*(v-m);return Math.sqrt(s/x.length)}
+
+/* ---------- dessin ---------- */
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function setup(c){const d=window.devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;c.width=w*d;c.height=h*d;const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);return{g,w,h}}
+function plot(c,series,o){
+  const{g,w,h}=setup(c),L=38,B=16,T=6,R=4;
+  let lo=o.ymin??Infinity,hi=o.ymax??-Infinity;
+  if(o.ymin==null||o.ymax==null)for(const s of series)for(const v of s.d){if(v<lo)lo=v;if(v>hi)hi=v}
+  if(!isFinite(lo)||hi<=lo){lo=0;hi=1}
+  const pad=o.ymin==null?(hi-lo)*0.1:0;lo-=pad;hi+=pad;
+  g.strokeStyle=css('--line');g.fillStyle=css('--mut');g.font='11px system-ui';g.lineWidth=1;
+  for(let i=0;i<=3;i++){const y=T+(h-T-B)*i/3,v=hi-(hi-lo)*i/3;g.beginPath();g.moveTo(L,y);g.lineTo(w-R,y);g.stroke();g.fillText(v.toPrecision(2),2,y+4)}
+  const xmax=o.xmax;
+  if(o.xticks)for(const t of o.xticks){const x=L+(w-L-R)*t/xmax;g.fillText(String(t),x-8,h-3)}
+  for(const s of series){
+    if(!s.d.length)continue;
+    g.strokeStyle=s.color;g.lineWidth=s.lw||1.5;g.beginPath();
+    const n=s.d.length;
+    for(let i=0;i<n;i++){
+      const x=L+(w-L-R)*(o.xs?o.xs[i]/xmax:(n<2?0:i/(n-1))),y=T+(h-T-B)*(1-(s.d[i]-lo)/(hi-lo));
+      i?g.lineTo(x,y):g.moveTo(x,y);
+    }
+    g.stroke();
+  }
+  if(o.hline!=null&&o.hline>lo&&o.hline<hi){const y=T+(h-T-B)*(1-(o.hline-lo)/(hi-lo));g.strokeStyle=css('--ko');g.setLineDash([5,4]);g.beginPath();g.moveTo(L,y);g.lineTo(w-R,y);g.stroke();g.setLineDash([])}
+}
+
+/* ---------- boucle d'affichage ---------- */
+function measuredRate(){
+  const n=stamps.length;if(n<10)return 0;
+  const now=performance.now();if(now-stamps[n-1]>1500)return 0;
+  return (n-1)/((stamps[n-1]-stamps[0])/1000);
+}
+let lastHist=0;
+function tick(){
+  const fs=+$('fs').value,mr=measuredRate();
+  $('rate').textContent=mr?Math.round(mr):0;
+  $('warn').textContent=mr&&Math.abs(mr-fs)/fs>0.2?'La cadence mesurée ('+Math.round(mr)+' Hz) diffère du réglage ('+fs+' Hz) : vérifiez le réglage du capteur et la liaison.':'';
+  const n3=Math.min(acc[0].length,Math.round(fs*3));
+  if(n3>2){
+    const ser=[0,1,2].map(k=>{const x=acc[k].slice(-n3);let m=0;for(const v of x)m+=v;m/=n3;return{d:x.map(v=>v-m),color:css(['--x','--y','--z'][k])}});
+    plot($('c1'),ser,{});
+  }else plot($('c1'),[],{});
+  const nr=Math.min(acc[axis].length,Math.max(8,Math.round(fs*2)));
+  let rms=null;
+  if(acc[axis].length>=8){rms=rmsOf(acc[axis].slice(-nr));$('rms').textContent=f(rms,3)}
+  // FFT
+  if(acc[axis].length>=NFFT){
+    const s=spectrum(acc[axis].slice(-NFFT));
+    if(!spec||spec.length!==s.length)spec=Float64Array.from(s);else for(let k=0;k<s.length;k++)spec[k]=0.7*spec[k]+0.3*s[k];
+    let kmax=1;for(let k=2;k<spec.length;k++)if(spec[k]>spec[kmax])kmax=k;
+    $('pk').textContent=f(kmax*fs/NFFT,1);
+    const half=fs/2,nk=spec.length,series=[{d:Array.from(spec),color:css('--acc'),lw:1.8}];
+    const xs=Array.from({length:nk},(_,k)=>k*fs/NFFT);
+    const ticks=[0,0.25,0.5,0.75,1].map(t=>Math.round(half*t));
+    if(ref&&ref.fs===fs&&ref.axis===axis&&ref.spec.length===nk)series.unshift({d:ref.spec,color:css('--ref'),lw:1.5});
+    plot($('c2'),series,{xs,xmax:half,xticks:ticks,ymin:0,ymax:Math.max(0.02,...series.map(s=>Math.max(...s.d)))*1.1});
+  }else{plot($('c2'),[],{});$('pk').textContent='–'}
+  // historique + alarme
+  const now=performance.now();
+  if(rms!=null&&mr&&now-lastHist>=1000){lastHist=now;rmsHist.push(rms);if(rmsHist.length>300)rmsHist.shift()}
+  const thr=parseFloat($('thr').value)||0;
+  plot($('c3'),[{d:rmsHist,color:css('--acc'),lw:1.8}],{ymin:0,ymax:Math.max(thr*1.3,...rmsHist,0.02)*1.1,hline:thr});
+  $('alarm').style.display=(rms!=null&&mr&&thr>0&&rms>thr)?'block':'none';
+  if(rec)$('recinfo').textContent='Enregistrement : '+rec.rows.length+' mesures, '+Math.round((now-rec.t0)/1000)+' s';
+}
+setInterval(tick,250);
+
+/* ---------- interface ---------- */
+$('axes').onclick=e=>{const b=e.target.closest('button');if(!b)return;axis=+b.dataset.a;spec=null;rmsHist=[];[...$('axes').children].forEach(x=>x.classList.toggle('on',x===b))};
+$('fs').onchange=()=>{spec=null;rmsHist=[]};
+function refText(){$('refinfo').textContent=ref?('Référence enregistrée : axe '+'XYZ'[ref.axis]+', '+ref.fs+' Hz, pic à '+ref.peak+' Hz.'):'Aucune référence.'}
+try{const r=JSON.parse(localStorage.getItem('bwt-ref')||'null');if(r&&r.spec)ref=r}catch(e){}
+refText();
+$('setref').onclick=()=>{
+  if(!spec){$('refinfo').textContent='Pas encore assez de mesures (attendez quelques secondes).';return}
+  const fs=+$('fs').value;let kmax=1;for(let k=2;k<spec.length;k++)if(spec[k]>spec[kmax])kmax=k;
+  ref={axis,fs,spec:Array.from(spec),peak:(kmax*fs/NFFT).toFixed(1)};
+  try{localStorage.setItem('bwt-ref',JSON.stringify(ref))}catch(e){}
+  refText();
+};
+$('clrref').onclick=()=>{ref=null;try{localStorage.removeItem('bwt-ref')}catch(e){}refText()};
+
+$('rec').onclick=()=>{
+  if(!rec){rec={t0:performance.now(),rows:[]};$('rec').textContent='Arrêter';$('share').disabled=true;$('copy').disabled=true;$('csv').style.display='none'}
+  else{
+    const n=rec.rows.length;rec.csv='temps_s,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,roulis_deg,tangage_deg,lacet_deg\n'+rec.rows.join('\n');
+    rec.done=true;csvText=rec.csv;rec=null;$('rec').textContent='Démarrer';
+    $('recinfo').textContent='Enregistrement terminé : '+n+' mesures.';$('share').disabled=!n;$('copy').disabled=!n;
+  }
+};
+let csvText='';
+$('share').onclick=async()=>{
+  const name='vibrations_'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.csv';
+  try{
+    const file=new File([csvText],name,{type:'text/csv'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return}
+  }catch(e){if(e.name==='AbortError')return}
+  try{
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csvText],{type:'text/csv'}));a.download=name;document.body.appendChild(a);a.click();a.remove();
+    $('recinfo').textContent='Fichier '+name+' envoyé vers les téléchargements.';
+  }catch(e){$('csv').style.display='block';$('csv').value=csvText}
+};
+$('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText(csvText);$('recinfo').textContent='CSV copié dans le presse-papiers.'}
+  catch(e){$('csv').style.display='block';$('csv').value=csvText;$('csv').select();$('recinfo').textContent='Copie manuelle : sélectionnez le texte ci-dessous.'}
+};
 
 $('go').onclick=async()=>{
-  if(!navigator.bluetooth){
-    state('Ce navigateur ne gère pas le Bluetooth web. Sur iPhone, ouvrez cette page dans l\'application Bluefy.',false);
-    log('navigator.bluetooth absent');return;
-  }
+  if(!navigator.bluetooth){state('Ce navigateur ne gère pas le Bluetooth web. Sur iPhone, utilisez l\'application Bluefy.',false);return}
   let step='recherche';
   try{
     $('go').disabled=true;state('Recherche…');
@@ -115,24 +289,17 @@ $('go').onclick=async()=>{
     dev.addEventListener('gattserverdisconnected',()=>{state('Déconnecté.',false);log('déconnecté');$('go').disabled=false});
     step='connexion';state('Connexion…');
     const srv=await dev.gatt.connect();
-    log('Connecté au GATT');
-    step='liste des services';state('Lecture des services…');
+    step='liste des services';
     const svcs=await srv.getPrimaryServices();
-    log('Services : '+svcs.map(x=>x.uuid.slice(4,8)).join(', '));
     let nb=0;
     for(const sv of svcs){
-      let chs=[];
-      try{chs=await sv.getCharacteristics()}catch(e){log('Service '+sv.uuid.slice(4,8)+' : '+e.message);continue}
-      for(const c of chs){
-        const p=Object.keys(c.properties).filter(k=>c.properties[k]).join('/');
-        log('  '+sv.uuid.slice(4,8)+' / '+c.uuid.slice(4,8)+' ('+p+')');
-        if(c.properties.notify){
-          try{c.addEventListener('characteristicvaluechanged',onData);await c.startNotifications();nb++;log('  écoute '+c.uuid.slice(4,8))}
-          catch(e){log('  écoute impossible '+c.uuid.slice(4,8)+' : '+e.message)}
-        }
+      let chs=[];try{chs=await sv.getCharacteristics()}catch(e){continue}
+      for(const c of chs)if(c.properties.notify){
+        try{c.addEventListener('characteristicvaluechanged',onData);await c.startNotifications();nb++}catch(e){log('écoute impossible : '+e.message)}
       }
     }
-    state(nb?('Connecté à '+(dev.name||'capteur')+'. En attente de données…'):'Connecté, mais aucune caractéristique à écouter. Voir le journal.',nb?true:false);
+    tStart=performance.now();
+    state(nb?'Connecté à '+(dev.name||'capteur')+'.':'Connecté, mais rien à écouter.',nb>0);
   }catch(err){
     state('Échec à l\'étape « '+step+' » : '+err.message,false);log(err.name+' : '+err.message);$('go').disabled=false;
   }
