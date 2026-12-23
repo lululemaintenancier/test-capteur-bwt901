@@ -60,29 +60,44 @@ function log(m){$('log').textContent=new Date().toLocaleTimeString()+' '+m+'\n'+
 function state(t,ok){const s=$('state');s.textContent=t;s.className=ok===true?'ok':ok===false?'ko':''}
 const f=(v,d)=>v.toFixed(d);
 
-function parse(){
-  while(buf.length>=20){
+const bufs=new Map();
+function show(id,v){$(id).textContent=v}
+function parse(buf){
+  for(;;){
     const i=buf.indexOf(0x55);
-    if(i<0){buf=[];return}
+    if(i<0){buf.length=0;return}
     if(i>0)buf.splice(0,i);
-    if(buf.length<20)return;
-    const p=buf.splice(0,20);
-    if(p[1]!==0x61)continue;
+    if(buf.length<2)return;
+    const t=buf[1];
+    if(t===0x61){
+      if(buf.length<20)return;
+      const p=buf.splice(0,20);
+      const dv=new DataView(new Uint8Array(p).buffer);
+      const s=k=>dv.getInt16(2+2*k,true);
+      show('ax',f(s(0)/32768*16,3));show('ay',f(s(1)/32768*16,3));show('az',f(s(2)/32768*16,3));
+      show('gx',f(s(3)/32768*2000,1));show('gy',f(s(4)/32768*2000,1));show('gz',f(s(5)/32768*2000,1));
+      show('rx',f(s(6)/32768*180,1));show('ry',f(s(7)/32768*180,1));show('rz',f(s(8)/32768*180,1));
+      count++;show('n',count);continue;
+    }
+    if(buf.length<11)return;
+    let sum=0;for(let k=0;k<10;k++)sum+=buf[k];
+    if((sum&255)!==buf[10]){buf.shift();continue}
+    const p=buf.splice(0,11);
     const dv=new DataView(new Uint8Array(p).buffer);
-    const s=k=>dv.getInt16(2+2*k,true);
-    $('ax').textContent=f(s(0)/32768*16,3);$('ay').textContent=f(s(1)/32768*16,3);$('az').textContent=f(s(2)/32768*16,3);
-    $('gx').textContent=f(s(3)/32768*2000,1);$('gy').textContent=f(s(4)/32768*2000,1);$('gz').textContent=f(s(5)/32768*2000,1);
-    $('rx').textContent=f(s(6)/32768*180,1);$('ry').textContent=f(s(7)/32768*180,1);$('rz').textContent=f(s(8)/32768*180,1);
-    count++;$('n').textContent=count;
+    const r=k=>dv.getInt16(2+2*k,true);
+    if(t===0x51){show('ax',f(r(0)/32768*16,3));show('ay',f(r(1)/32768*16,3));show('az',f(r(2)/32768*16,3));count++;show('n',count)}
+    else if(t===0x52){show('gx',f(r(0)/32768*2000,1));show('gy',f(r(1)/32768*2000,1));show('gz',f(r(2)/32768*2000,1))}
+    else if(t===0x53){show('rx',f(r(0)/32768*180,1));show('ry',f(r(1)/32768*180,1));show('rz',f(r(2)/32768*180,1))}
   }
 }
 
 function onData(e){
   const v=e.target.value,a=[];
   for(let i=0;i<v.byteLength;i++)a.push(v.getUint8(i));
-  $('raw').textContent=e.target.uuid.slice(4,8)+' : '+a.map(x=>x.toString(16).padStart(2,'0')).join(' ');
-  buf.push(...a);if(buf.length>400)buf=buf.slice(-100);
-  parse();
+  $('raw').textContent=a.map(x=>x.toString(16).padStart(2,'0')).join(' ');
+  let buf=bufs.get(e.target);if(!buf){buf=[];bufs.set(e.target,buf)}
+  buf.push(...a);if(buf.length>400)buf.splice(0,buf.length-100);
+  parse(buf);
 }
 
 setInterval(()=>{$('rate').textContent=count-lastCount;lastCount=count},1000);
